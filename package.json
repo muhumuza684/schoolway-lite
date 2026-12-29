@@ -1,0 +1,53 @@
+{
+  "name": "schoolway-desktop",
+  "productName": "Schoolway",
+  "version": "0.4.0",
+  "description": "Schoolway Admin Portal - school fees, marks, report cards and records.",
+  "author": { "name": "Bryt Ma & KP Tech", "email": "muhumuzabright26@gmail.com" },
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never",
+    "dist:linux": "electron-builder --linux --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.brytma.schoolway",
+    "productName": "Schoolway",
+    "copyright": "Copyright (c) 2026 Bryt Ma & KP Tech",
+    "directories": { "output": "release", "buildResources": "build" },
+    "files": ["main.js", "store.js", "pinhash.js", "preload.js", "src/**/*", "build/icon.png", "package.json"],
+    "publish": [{ "provider": "github", "owner": "muhumuza684", "repo": "schoolway-lite" }],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Schoolway-Setup.${ext}",
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Schoolway",
+      "runAfterFinish": true,
+      "displayLanguageSelector": false,
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/uninstallerSidebar.bmp"
+    },
+    "portable": { "artifactName": "Schoolway-Portable.${ext}" },
+    "linux": { "target": ["AppImage"], "icon": "build/icon.png", "category": "Office", "artifactName": "Schoolway.${ext}" }
+  }
+}
