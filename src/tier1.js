@@ -22,8 +22,9 @@ function T1_examined(cls) {
   const ids = cls && db.csub && db.csub[cls];
   return db.subs.filter((s) => !s.arch && s.type !== 'nonexam' && (ids ? ids.includes(s.id) : T1_classMatch(s, cls))).sort(T1_byOrd);
 }
+function T1_counts(s, cls) { const o = s.countsBy && s.countsBy[secOf(cls)]; return o === undefined ? s.counts : o; }
 /** Subjects that COUNT toward totals, average, position and aggregates (used by report cards and rankings). */
-function SUC(cls) { return T1_examined(cls).filter((s) => s.counts).map((s) => s.name); }
+function SUC(cls) { return T1_examined(cls).filter((s) => T1_counts(s, cls)).map((s) => s.name); }
 /** Subjects marks can be entered for. A teacher who has been given subjects only sees their own. */
 function SUT(cls) {
   const all = T1_examined(cls).map((s) => s.name); const r = T1.myAssign();
@@ -87,10 +88,27 @@ const T1 = {
     sec2: { label: 'Secondary: S1 to S4 optional', sec: ['sec'], only: 'S1, S2, S3, S4', type: 'optional', list: [['Kiswahili', 'KIS'], ['ICT', 'ICT'], ['Agriculture', 'AGR'], ['Art and Design', 'ART']] },
     al: { label: 'A-level: S5 and S6 extras', sec: ['sec'], only: 'S5, S6', type: 'core', list: [['General Paper', 'GP'], ['Subsidiary ICT', 'SICT'], ['Subsidiary Mathematics', 'SMT'], ['Economics', 'ECO'], ['Literature in English', 'LIT']] },
   },
+  /** A subject two levels both take (English, Mathematics) is shared, not skipped. */
+  share(sub, st) {
+    const add = (st.sec || []).filter((k) => sub.sec && sub.sec.length && !sub.sec.includes(k));
+    if (!add.length) return false;
+    add.forEach((k) => { sub.sec = sub.sec.concat(k); if (st.type === 'core' && !sub.counts) sub.countsBy = { ...(sub.countsBy || {}), [k]: true }; });
+    T1.materialize();
+    (db.cls || []).forEach((c) => { const l = db.csub[c.name]; if (add.includes(c.sec) && Array.isArray(l) && !l.includes(sub.id)) l.push(sub.id); });
+    return true;
+  },
+  /** Upgrade for combined schools: give S classes the shared subjects they were missing. */
+  fixShared() {
+    if (!(db.secs || []).includes('sec') || !(db.secs || []).includes('pri')) return;
+    const st = T1.SETS.sec;
+    st.list.forEach(([name]) => { const s = db.subs.find((x) => x.name.toLowerCase() === name.toLowerCase()); if (s && s.sec && s.sec.includes('pri')) T1.share(s, st); });
+    T1.sync();
+  },
   addSet(key) {
     const st = T1.SETS[key]; let n = 0;
     st.list.forEach(([name, code]) => {
-      if (db.subs.some((s) => s.name.toLowerCase() === name.toLowerCase())) return;
+      const had = db.subs.find((s) => s.name.toLowerCase() === name.toLowerCase());
+      if (had) { if (T1.share(had, st)) n++; return; }
       const sub = T1.mkSub(name, code, { sec: st.sec, only: st.only, type: st.type, counts: st.counts }); db.subs.push(sub); T1.materialize(); T1.place(sub); n++;
     });
     T1.sync(); return n;
@@ -125,7 +143,7 @@ const T1 = {
     const fields = { name, code, type, counts: !!r.counts && type !== 'nonexam', pass, scale };
     if (self) {
       if (self.name !== name) T1.rename(self.name, name);
-      Object.assign(self, fields);
+      Object.assign(self, fields); delete self.countsBy;
     } else { const sub = { id: T1.nextId(db.subs, 'SUB'), ...fields, sec, only, ord: db.subs.length + 1, arch: false }; db.subs.push(sub); T1.materialize(); T1.place(sub); }
     T1.sync(); return '';
   },

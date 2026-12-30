@@ -138,6 +138,12 @@ ipcMain.handle('db:save', (_e, json) => {
   if (n > 0) onSaved();
   return true;
 });
+ipcMain.handle('db:safety', (_e, why) => {                    // a copy that is never pruned or overwritten
+  if (!store.hasData()) return null;
+  fs.mkdirSync(mainBackupDir(), { recursive: true });
+  const file = path.join(mainBackupDir(), `Schoolway-${String(why).replace(/[^\w.-]/g, '')}-${today()}-${Date.now()}.db`);
+  store.backupTo(file); return file;
+});
 ipcMain.handle('app:version', () => app.getVersion());
 const ASSET_MIME = /^(image\/(png|jpeg|webp|gif|svg\+xml)|application\/pdf)$/;
 const ASSET_MAX = 8 * 1024 * 1024;
@@ -170,25 +176,43 @@ function describeResults(r) {
   return r.results.map((x) => (x.ok ? 'Saved to: ' : 'FAILED (is the drive plugged in?): ') + x.dir).join('\n');
 }
 
-function restoreFromBackup() {
+/** Restore replaces everything, so any check that fails or crashes means "no". */
+async function restoreFromBackup() {
+  const block = (message, detail) => { dialog.showMessageBox(win, { type: 'info', title: 'Restore', message, detail }); };
+  let allowed = false;
+  try { allowed = (await win.webContents.executeJavaScript('SW_confirmRestore()')) === true; }
+  catch (e) { block('Restore is blocked because Schoolway could not check who you are.', 'Close Schoolway, open it again and sign in as the head teacher.'); return; }
+  if (!allowed) { block('Restore needs the head teacher (first account) and their PIN.'); return; }
   const picked = dialog.showOpenDialogSync(win, {
     title: 'Pick a backup file to restore', defaultPath: mainBackupDir(),
     filters: [{ name: 'Schoolway backup', extensions: ['db', 'json'] }], properties: ['openFile'],
   });
   if (!picked || !picked[0]) return;
-  let snap;
-  try { snap = readSnapshotFile(picked[0]); if (!snap || typeof snap !== 'object' || !Array.isArray(snap.stu)) throw new Error('not a Schoolway backup'); }
-  catch (e) { dialog.showErrorBox('Cannot restore', 'That file is not a valid Schoolway backup.\n' + e.message); return; }
+  let snap, now;
+  try {
+    if (picked[0].toLowerCase().endsWith('.db')) {
+      const q = new (require('node:sqlite').DatabaseSync)(picked[0], { readOnly: true });
+      try { const r = q.prepare('PRAGMA integrity_check').get(); if (Object.values(r)[0] !== 'ok') throw new Error('the file is damaged'); } finally { q.close(); }
+    }
+    snap = readSnapshotFile(picked[0]);
+    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.stu) || !Array.isArray(snap.stf) || !snap.stf.length) throw new Error('not a Schoolway backup');
+    now = store.load();
+  } catch (e) { dialog.showErrorBox('Cannot restore', 'That file cannot be used. Nothing was changed.\n' + e.message); return; }
+  const describe = (d) => `${(d && d.prof && d.prof.name) || 'No school name'}: ${((d && d.stu) || []).length} learners, ${((d && d.pay) || []).length} payments`;
+  const other = now && now.prof && now.prof.name && snap.prof && snap.prof.name !== now.prof.name;
   const ok = dialog.showMessageBoxSync(win, {
     type: 'warning', buttons: ['Restore this backup', 'Cancel'], defaultId: 1, cancelId: 1, title: 'Restore backup',
-    message: 'Replace ALL current data with this backup?',
-    detail: picked[0] + '\n\nYour current data is saved first (file name starts with "Schoolway-before-restore"), so you can undo this.',
+    message: other ? 'WARNING: this backup is from a DIFFERENT school. Replace ALL current data with it?' : 'Replace ALL current data with this backup?',
+    detail: `Now:      ${describe(now)}\nBackup:  ${describe(snap)}\nSaved:   ${fs.statSync(picked[0]).mtime.toLocaleString()}\n\n${picked[0]}\n\nYour current data is saved first (file name starts with "Schoolway-before-restore"), so you can undo this.`,
   });
   if (ok !== 0) return;
   blockSaves = true;
   try {
     fs.mkdirSync(mainBackupDir(), { recursive: true });
-    store.backupTo(path.join(mainBackupDir(), `Schoolway-before-restore-${today()}-${Date.now()}.db`));
+    const undo = path.join(mainBackupDir(), `Schoolway-before-restore-${today()}-${Date.now()}.db`);
+    store.backupTo(undo);
+    readSnapshotFile(undo);                                          // the way back must be readable before anything changes
+    (snap.log = snap.log || []).unshift({ t: new Date().toLocaleString(), w: 'Restore', m: 'Restored the backup ' + path.basename(picked[0]) });
     store.replaceAll(snap);
     if (picked[0].toLowerCase().endsWith('.db')) store.copyAssetsFrom(picked[0]);   // pictures come back with the data
     changeCount++;
@@ -225,6 +249,13 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
   win.once('ready-to-show', () => win.show());
+  let flushed = false;                              // save what is still only on screen before closing
+  win.on('close', (e) => {
+    if (flushed) return;
+    e.preventDefault();
+    const wait = new Promise((res) => setTimeout(res, 4000));
+    Promise.race([win.webContents.executeJavaScript('window.SW_flush && window.SW_flush()'), wait]).catch(() => {}).finally(() => { flushed = true; win.close(); });
+  });
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^(https?|mailto):/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); if (/^(https?|mailto):/i.test(url)) shell.openExternal(url); } });
@@ -249,7 +280,7 @@ if (!app.requestSingleInstanceLock()) {
     }
     app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
   });
-  app.on('before-quit', () => { try { backupNow(); } catch (_) {} try { store && store.close(); } catch (_) {} });  // final backup on exit
+  app.on('will-quit', () => { try { backupNow(); } catch (_) {} try { store && store.close(); } catch (_) {} });  // final backup on exit
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 }
 
