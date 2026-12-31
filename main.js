@@ -196,6 +196,7 @@ async function restoreFromBackup() {
     }
     snap = readSnapshotFile(picked[0]);
     if (!snap || typeof snap !== 'object' || !Array.isArray(snap.stu) || !Array.isArray(snap.stf) || !snap.stf.length) throw new Error('not a Schoolway backup');
+    if ([...snap.stu, ...snap.stf, ...(snap.par || [])].some((r) => /[<>"'`]/.test(String(r && r.id)))) throw new Error('the file has been altered');
     now = store.load();
   } catch (e) { dialog.showErrorBox('Cannot restore', 'That file cannot be used. Nothing was changed.\n' + e.message); return; }
   const describe = (d) => `${(d && d.prof && d.prof.name) || 'No school name'}: ${((d && d.stu) || []).length} learners, ${((d && d.pay) || []).length} payments`;

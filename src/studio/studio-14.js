@@ -1,0 +1,11 @@
+SET.terms=SET.terms||[];
+const os10=T.Settings;T.Settings=()=>{const[a,v]=os10();return[a,v+card('Close this term',`<p>Closes ${SET.term} ${SET.year}. A backup downloads first. Marks, comments and payments are archived, balances carry forward, and you then enter the new fees.</p><button data-t10="close">Start the next term</button>`)]};
+const b10=body;body=()=>{const old=SET.terms.find(t=>t.label==D.past);if(D.doc!='Fees defaulters'||!old)return b10();const l=old.fees.filter(f=>f.bal>0&&f.cls==D.cls);return `<h3>Balances when ${E(old.label)} closed</h3>`+table(['Name','Class','UGX'],l.map(f=>[E(f.name),f.cls,f.bal.toLocaleString()]))+'<p>Contains learner information. Keep it private.</p>'};
+const d10=draw;draw=()=>{d10();const side=document.querySelector('.side');side.querySelector('.past')?.remove();if(tab=='Documents'&&D.doc=='Fees defaulters'&&SET.terms.length)side.insertAdjacentHTML('afterbegin',`<label class="c past">Term <select id="past"><option value="">Current term</option>${SET.terms.map(t=>`<option ${D.past==t.label?'selected':''}>${E(t.label)}</option>`).join('')}</select></label>`)};
+addEventListener('change',e=>{if(e.target.id=='past'){D.past=e.target.value;draw()}});
+document.addEventListener('click',e=>{if(!e.target.closest('[data-t10]'))return;const label=SET.term+' '+SET.year;if(!confirm('Close '+label+'? This cannot be undone without the backup.'))return;
+dl('backup-before-closing.json',allData());
+SET.terms.push({label,marks:{...marks},fees:ALL.map(a=>({id:a.id,name:a.name,cls:a.cls,billed:a.due,paid:a.paid,bal:bal(a),pays:a.pays||[]}))});
+ALL.forEach(a=>{a.opening=bal(a);a.due=0;a.paid=0;a.pays=[];a.tc=a.hc='';a.cm={};a.lv={};a.present=a.absent=a.conduct=''});
+for(const k in marks)delete marks[k];hist.length=0;const n=+SET.term.slice(-1);if(n<3)SET.term='Term '+(n+1);else{SET.term='Term 1';SET.year=+SET.year+1}D.past='';saveAll();draw();say('Now '+SET.term+' '+SET.year)});
+draw();

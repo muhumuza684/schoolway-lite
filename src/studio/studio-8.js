@@ -1,0 +1,6 @@
+function rcPanel(){const side=document.querySelector('.side');side.querySelector('.rcp')?.remove();if(tab!='Documents'||D.doc!='Report card')return;const d=document.createElement('details');d.className='c rcp';d.dataset.k='Report columns';d.open=!!opened['Report columns'];
+d.innerHTML='<summary>Report card columns</summary>'+rcols().map((c,i)=>`<div class="row2"><input type="checkbox" data-rcol="${i}.on" ${c.on?'checked':''}><input data-rcol="${i}.l" value="${E(c.l)}" size="14"><button data-rmv="${i}.-1">↑</button><button data-rmv="${i}.1">↓</button></div>`).join('')+'<button data-rmv="reset">Reset columns</button>';side.insertBefore(d,side.querySelector('.cz'))}
+const d4=draw;draw=()=>{d4();rcPanel()};
+addEventListener('change',e=>{const t=e.target;if(!t.dataset.rcol)return;const[i,k]=t.dataset.rcol.split('.');rcols()[i][k]=k=='on'?t.checked:clean(t.value)||RC0.find(r=>r[0]==rcols()[i].k)[1];saveAll();setTimeout(draw)});
+document.addEventListener('click',e=>{const v=e.target.closest('[data-rmv]')?.dataset.rmv;if(!v)return;if(v=='reset')delete SET.rc;else{const[i,d]=v.split('.').map((x,n)=>n?+x:+x),a=rcols(),j=i+(v.endsWith('.-1')?-1:1);if(a[j])[a[i],a[j]]=[a[j],a[i]]}saveAll();draw()});
+IDX.push({label:'Report card columns',sec:'Report columns',t:'Documents',doc:'Report card'});draw();

@@ -54,7 +54,10 @@ if (window.parent !== window) (() => {
     if (e.data.sw === 'flush') { saveAll(); return; }
     if (e.data.sw === 'saved') { say(e.data.ok ? 'Saved' : 'Design NOT saved: ' + e.data.why); return; }
     if (e.data.sw !== 'data') return;
-    const x = e.data.data;
+    // Anything typed into the app is shown as text here, never read as page code.
+    const plain = (v) => typeof v === 'string' ? (v.startsWith('data:') ? v : v.replace(/</g, '\u2039').replace(/>/g, '\u203a').replace(/"/g, '\u201d'))
+      : Array.isArray(v) ? v.map(plain) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, y]) => [plain(k), plain(y)])) : v;
+    const x = plain(e.data.data);
     SET.pleSubs = x.ple4; SET.nocount = x.nocount; K.motto = '';
     SET.sample = false; SET.next = SET.ends = ''; // never print sample dates
     const t = DOCS.indexOf('Timetable'); if (t >= 0) DOCS.splice(t, 1); // the app has no timetable to read
